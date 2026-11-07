@@ -48,6 +48,15 @@ P3ResponseTestCase >> closeClients [
 		each ifNotNil: [ [ each close ] on: Error do: [ :error | ] ] ]
 ]
 
+{ #category : 'running' }
+P3ResponseTestCase >> createUnknownType [
+	"Create p3_unknown_type, an enum with the values a and b, when it does not exist. The standard type map
+	has no converter for it, and P3Client>>#loadEnums is not called, so it stands for a type P3 does not know.
+	It stays in the database, like the types of P3EnumTest."
+
+	client execute: 'DO $$ BEGIN CREATE TYPE p3_unknown_type AS ENUM (''a'', ''b''); EXCEPTION WHEN duplicate_object THEN NULL; END $$'
+]
+
 { #category : 'private' }
 P3ResponseTestCase >> newConnectedClient [
 	^ P3Client new

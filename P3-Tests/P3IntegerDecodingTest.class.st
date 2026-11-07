@@ -1,5 +1,5 @@
 "
-I test how integer values are read: int2, int4, int8 and the catalog integer types oid, xid and cid, from their smallest to their largest value. The limits of int8 are LargeIntegers in Pharo. Reading a value consumes exactly its bytes, so the next column reads from the right place.
+I test how integer values are read: int2, int4, int8 and the catalog integer types oid, xid, xid8 and cid, from their smallest to their largest value. The limits of int8 and xid8 are LargeIntegers in Pharo. Reading a value consumes exactly its bytes, so the next column reads from the right place.
 "
 Class {
 	#name : 'P3IntegerDecodingTest',
@@ -57,4 +57,23 @@ P3IntegerDecodingTest >> testRangeOfValues [
 	result := client query: 'SELECT (s * i)::int8 FROM generate_series(0, 18) e, LATERAL (SELECT (10::numeric ^ e)::int8 + e AS i) v, (VALUES (1), (-1)) AS t(s) ORDER BY e, s'.
 	expected := (0 to: 18) flatCollect: [ :e | | i | i := (10 raisedTo: e) + e. { i negated. i } ].
 	self assert: (result data collect: [ :each | each first ]) asArray equals: expected asArray
+]
+
+{ #category : 'tests' }
+P3IntegerDecodingTest >> testXid8 [
+	"xid8 (OID 5069) is the 64 bit transaction id of pg_current_xact_id(), unsigned up to 2^64 - 1."
+
+	self assert: (self read: '''0''::xid8') equals: 0.
+	self assert: (self read: '''18446744073709551615''::xid8') equals: 18446744073709551615.
+	self assert: (self read: 'pg_current_xact_id()') isInteger.
+	self assert: (self read: 'NULL::xid8') isNil
+]
+
+{ #category : 'tests' }
+P3IntegerDecodingTest >> testXid8Array [
+	"_xid8 (OID 271) reads its elements with the xid8 converter."
+
+	self
+		assert: (self read: '''{1,18446744073709551615,NULL}''::xid8[]')
+		equals: #( 1 18446744073709551615 nil )
 ]

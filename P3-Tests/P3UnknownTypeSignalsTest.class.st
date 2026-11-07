@@ -8,12 +8,20 @@ Class {
 	#package : 'P3-Tests'
 }
 
+{ #category : 'running' }
+P3UnknownTypeSignalsTest >> setUp [
+	super setUp.
+	self createUnknownType
+]
+
 { #category : 'tests' }
 P3UnknownTypeSignalsTest >> testConverterWithoutFallbackSignalsForUnknownOid [
+	"No type has OID 99999 in the standard map."
+
 	| converter description |
 	converter := P3Converter new.
 	converter encoder: ZnUTF8Encoder new.
-	description := P3RowFieldDescription new typeOid: 869; yourself.
+	description := P3RowFieldDescription new typeOid: 99999; yourself.
 	self
 		should: [ converter convert: #[49] readStream length: 1 description: description ]
 		raise: P3Error.
@@ -32,8 +40,10 @@ P3UnknownTypeSignalsTest >> testStandardArrayTypesStillConvert [
 
 { #category : 'tests' }
 P3UnknownTypeSignalsTest >> testUnknownScalarTypeSignals [
+	"An enum that was not loaded, an array of it, and the row type of a table have no converter."
+
 	self deny: client isUnknownTypesAsTextEnabled.
-	#( 'SELECT ''10.0.0.1''::inet' 'SELECT ''[1,5)''::int4range' 'SELECT ''<a/>''::xml' ) do: [ :sql |
+	#( 'SELECT ''a''::p3_unknown_type' 'SELECT ARRAY[''a''::p3_unknown_type]' 'SELECT t FROM pg_am t LIMIT 1' ) do: [ :sql |
 		self should: [ client query: sql ] raise: P3Error.
 		self assertConnectionAnswersItsOwnQueries ]
 ]
@@ -41,7 +51,7 @@ P3UnknownTypeSignalsTest >> testUnknownScalarTypeSignals [
 { #category : 'tests' }
 P3UnknownTypeSignalsTest >> testUnknownTypeInPreparedStatementSignals [
 	| statement |
-	statement := client prepare: 'SELECT $1::inet' named: 'p3_unknown_signals_test'.
-	self should: [ statement query: #( '10.0.0.1' ) ] raise: P3Error.
+	statement := client prepare: 'SELECT $1::p3_unknown_type' named: 'p3_unknown_signals_test'.
+	self should: [ statement query: #( 'a' ) ] raise: P3Error.
 	self assertConnectionAnswersItsOwnQueries
 ]

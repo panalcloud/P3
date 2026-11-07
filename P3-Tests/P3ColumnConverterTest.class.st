@@ -47,23 +47,26 @@ P3ColumnConverterTest >> testMappingChangedBetweenQueriesApplies [
 
 { #category : 'tests' }
 P3ColumnConverterTest >> testUnknownTypeSignalsAtItsFirstValue [
+	self createUnknownType.
 	self
-		should: [ client query: 'SELECT v FROM (VALUES (NULL::inet), (''10.0.0.1''::inet)) AS t(v)' ]
+		should: [ client query: 'SELECT v FROM (VALUES (NULL::p3_unknown_type), (''a''::p3_unknown_type)) AS t(v)' ]
 		raise: P3Error.
 	self assertConnectionAnswersItsOwnQueries
 ]
 
 { #category : 'tests' }
 P3ColumnConverterTest >> testUnknownTypeWithOnlyNullValuesDoesNotSignal [
+	self createUnknownType.
 	self
-		assert: (client query: 'SELECT NULL::inet FROM generate_series(1, 3)') data
+		assert: (client query: 'SELECT NULL::p3_unknown_type FROM generate_series(1, 3)') data
 		equals: #( #( nil ) #( nil ) #( nil ) )
 ]
 
 { #category : 'tests' }
 P3ColumnConverterTest >> testUnknownTypeWithoutRowsDoesNotSignal [
 	| result |
-	result := client query: 'SELECT ''10.0.0.1''::inet WHERE false'.
+	self createUnknownType.
+	result := client query: 'SELECT ''a''::p3_unknown_type WHERE false'.
 	self assert: result descriptions size equals: 1.
 	self assert: result data isEmpty
 ]
@@ -71,12 +74,13 @@ P3ColumnConverterTest >> testUnknownTypeWithoutRowsDoesNotSignal [
 { #category : 'tests' }
 P3ColumnConverterTest >> testUnknownTypesAsTextChangedBetweenExecutionsOfAPreparedStatementApplies [
 	| statement |
-	statement := client prepare: 'SELECT $1::inet' named: 'p3_column_converter_test'.
-	self should: [ statement query: #( '10.0.0.1' ) ] raise: P3Error.
+	self createUnknownType.
+	statement := client prepare: 'SELECT $1::p3_unknown_type' named: 'p3_column_converter_test'.
+	self should: [ statement query: #( 'a' ) ] raise: P3Error.
 	[ client enableUnknownTypesAsText: true.
-	  self assert: (statement query: #( '10.0.0.1' )) firstFieldOfFirstRecord equals: '10.0.0.1' ]
+	  self assert: (statement query: #( 'a' )) firstFieldOfFirstRecord equals: 'a' ]
 		ensure: [ client enableUnknownTypesAsText: false ].
-	self should: [ statement query: #( '10.0.0.1' ) ] raise: P3Error
+	self should: [ statement query: #( 'a' ) ] raise: P3Error
 ]
 
 { #category : 'running' }

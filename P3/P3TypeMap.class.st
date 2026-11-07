@@ -28,6 +28,9 @@ P3TypeMap class >> initialize [
 
 { #category : 'instance creation' }
 P3TypeMap class >> newStandard [
+	"Map every type of PostgreSQL 18 that a result column can have, see P3BuiltInTypeTest>>#testEveryBuiltInTypeIsMapped.
+	Types without a Smalltalk value of their own are read as the text the server sends."
+
 	| map |
 	map := self new.
 	#(
@@ -44,6 +47,7 @@ P3TypeMap class >> newStandard [
 			26 #(oid #convertIntegerFrom:length:description:) 
 			28 #(xid #convertIntegerFrom:length:description:)
 			29 #(cid #convertIntegerFrom:length:description:)
+			5069 #(xid8 #convertIntegerFrom:length:description:)
 			194 #(pg_node_tree #convertStringFrom:length:description:)
 			700 #(float4 #convertFloatFrom:length:description:) 
 			701 #(float8 #convertFloatFrom:length:description:) 
@@ -64,6 +68,43 @@ P3TypeMap class >> newStandard [
 			114 #(json #convertJsonFrom:length:description:)
 			2950 #(uuid #convertUuidFrom:length:description:)
 			3802 #(jsonb #convertJsonFrom:length:description:)
+			"read as their text"
+			27 #(tid #convertStringFrom:length:description:)
+			142 #(xml #convertStringFrom:length:description:)
+			650 #(cidr #convertStringFrom:length:description:)
+			869 #(inet #convertStringFrom:length:description:)
+			774 #(macaddr8 #convertStringFrom:length:description:)
+			829 #(macaddr #convertStringFrom:length:description:)
+			790 #(money #convertStringFrom:length:description:)
+			1033 #(aclitem #convertStringFrom:length:description:)
+			1790 #(refcursor #convertStringFrom:length:description:)
+			2970 #(txid_snapshot #convertStringFrom:length:description:)
+			5038 #(pg_snapshot #convertStringFrom:length:description:)
+			3220 #(pg_lsn #convertStringFrom:length:description:)
+			3614 #(tsvector #convertStringFrom:length:description:)
+			3615 #(tsquery #convertStringFrom:length:description:)
+			3642 #(gtsvector #convertStringFrom:length:description:)
+			4072 #(jsonpath #convertStringFrom:length:description:)
+			2202 #(regprocedure #convertStringFrom:length:description:)
+			2203 #(regoper #convertStringFrom:length:description:)
+			2204 #(regoperator #convertStringFrom:length:description:)
+			2205 #(regclass #convertStringFrom:length:description:)
+			2206 #(regtype #convertStringFrom:length:description:)
+			3734 #(regconfig #convertStringFrom:length:description:)
+			3769 #(regdictionary #convertStringFrom:length:description:)
+			4089 #(regnamespace #convertStringFrom:length:description:)
+			4096 #(regrole #convertStringFrom:length:description:)
+			4191 #(regcollation #convertStringFrom:length:description:)
+			3361 #(pg_ndistinct #convertStringFrom:length:description:)
+			3402 #(pg_dependencies #convertStringFrom:length:description:)
+			4600 #(pg_brin_bloom_summary #convertStringFrom:length:description:)
+			4601 #(pg_brin_minmax_multi_summary #convertStringFrom:length:description:)
+			5017 #(pg_mcv_list #convertStringFrom:length:description:)
+			"pseudo types a result column can have: an anonymous row, C string, untyped literal, pg_stats arrays"
+			2249 #(record #convertStringFrom:length:description:)
+			2275 #(cstring #convertStringFrom:length:description:)
+			705 #(unknown #convertStringFrom:length:description:)
+			2277 #(anyarray #convertStringFrom:length:description:)
 			"arrays with their own parser"
 			1000 #(#'_bool' #convertBooleanArrayFrom:length:description:)
 			1007 #(#'_int4' #convertIntegerArrayFrom:length:description:)
@@ -84,13 +125,33 @@ P3TypeMap class >> newStandard [
 			30 #( oidvector #convertIntegerVectorFrom:length:description: )
 		) pairsDo: [ :oid :type |
 			map mapOid: oid type: type first to: type second ].
-	"arrays read through the converter of their element type: array oid, element oid"
-	#( 1003 19  1005 21  1014 1042  1016 20  1021 700  1115 1114
-		1182 1082  1185 1184  1231 1700  2951 2950  3807 3802 ) pairsDo: [ :arrayOid :elementOid |
-			map
-				mapArrayOid: arrayOid
-				type: ('_' , (map nameAt: elementOid ifAbsent: [ elementOid printString ])) asSymbol
-				elementOid: elementOid ].
+	"ranges and multiranges: oid, name, subtype oid"
+	#( 3904 int4range 23  3926 int8range 20  3906 numrange 1700
+		3908 tsrange 1114  3910 tstzrange 1184  3912 daterange 1082 ) groupsOf: 3 atATimeDo: [ :each |
+			map mapRangeOid: each first type: each second subtypeOid: each third ].
+	#( 4451 int4multirange 23  4536 int8multirange 20  4532 nummultirange 1700
+		4533 tsmultirange 1114  4534 tstzmultirange 1184  4535 datemultirange 1082 ) groupsOf: 3 atATimeDo: [ :each |
+			map mapMultirangeOid: each first type: each second subtypeOid: each third ].
+	"arrays read through the converter of their element type: array oid, name, element oid"
+	#( 1003 _name 19  1005 _int2 21  1014 _bpchar 1042  1016 _int8 20  1021 _float4 700
+		1115 _timestamp 1114  1182 _date 1082  1185 _timestamptz 1184  1231 _numeric 1700
+		2951 _uuid 2950  3807 _jsonb 3802  271 _xid8 5069
+		143 _xml 142  199 _json 114  629 _line 628  651 _cidr 650  719 _circle 718
+		775 _macaddr8 774  791 _money 790  1001 _bytea 17  1002 _char 18  1006 _int2vector 22
+		1008 _regproc 24  1010 _tid 27  1011 _xid 28  1012 _cid 29  1013 _oidvector 30
+		1017 _point 600  1018 _lseg 601  1019 _path 602  1020 _box 603  1027 _polygon 604
+		1040 _macaddr 829  1041 _inet 869  1183 _time 1083  1187 _interval 1186  1263 _cstring 2275
+		1270 _timetz 1266  1561 _bit 1560  1563 _varbit 1562  2201 _refcursor 1790
+		2207 _regprocedure 2202  2208 _regoper 2203  2209 _regoperator 2204  2210 _regclass 2205
+		2211 _regtype 2206  2949 _txid_snapshot 2970  3221 _pg_lsn 3220  3643 _tsvector 3614
+		3644 _gtsvector 3642  3645 _tsquery 3615  3735 _regconfig 3734  3770 _regdictionary 3769
+		3905 _int4range 3904  3907 _numrange 3906  3909 _tsrange 3908  3911 _tstzrange 3910
+		3913 _daterange 3912  3927 _int8range 3926  4073 _jsonpath 4072  4090 _regnamespace 4089
+		4097 _regrole 4096  4192 _regcollation 4191  5039 _pg_snapshot 5038
+		6150 _int4multirange 4451  6151 _nummultirange 4532  6152 _tsmultirange 4533
+		6153 _tstzmultirange 4534  6155 _datemultirange 4535  6157 _int8multirange 4536
+		2287 _record 2249 ) groupsOf: 3 atATimeDo: [ :each |
+			map mapArrayOid: each first type: each second elementOid: each third ].
 	^ map freeze
 ]
 
@@ -140,10 +201,24 @@ P3TypeMap >> mapArrayOid: anArrayOid type: aTypeName elementOid: anElementOid [
 ]
 
 { #category : 'extending' }
+P3TypeMap >> mapMultirangeOid: aMultirangeOid type: aTypeName subtypeOid: aSubtypeOid [
+	"Read multiranges of type aMultirangeOid as an Array of P3Range, see #mapRangeOid:type:subtypeOid:"
+
+	^ self add: (P3TypeMapping multirangeOid: aMultirangeOid name: aTypeName subtypeOid: aSubtypeOid)
+]
+
+{ #category : 'extending' }
 P3TypeMap >> mapOid: anOid type: aTypeName to: aSelectorOrBlock [
 	"Read values of type anOid with aSelectorOrBlock, replacing any earlier mapping of it."
 
 	^ self add: (P3TypeMapping oid: anOid name: aTypeName converter: aSelectorOrBlock)
+]
+
+{ #category : 'extending' }
+P3TypeMap >> mapRangeOid: aRangeOid type: aTypeName subtypeOid: aSubtypeOid [
+	"Read ranges of type aRangeOid as P3Range, with bounds read by the converter of the subtype, which may be mapped later."
+
+	^ self add: (P3TypeMapping rangeOid: aRangeOid name: aTypeName subtypeOid: aSubtypeOid)
 ]
 
 { #category : 'accessing' }

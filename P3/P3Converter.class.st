@@ -127,6 +127,15 @@ P3Converter >> cannotConvertFrom: bytes length: length description: description 
 	^ (P3Error cannotConvertTypeOid: description typeOid) signal
 ]
 
+{ #category : 'private' }
+P3Converter >> characterStreamFor: bytes length: length [
+	"The characters of the length bytes of a value, decoded with my encoder"
+
+	^ ZnCharacterReadStream
+		on: (ZnLimitedReadStream on: bytes limit: length)
+		encoding: self encoder
+]
+
 { #category : 'accessing' }
 P3Converter >> clientEncoding: aString [
 	"Read values with the encoding the server says it is sending. An encoding I have no encoder for
@@ -159,19 +168,18 @@ P3Converter >> convert: bytes length: length using: aConverter description: desc
 { #category : 'converting-arrays' }
 P3Converter >> convertArrayFrom: bytes length: length description: description [
 	"Read an array whose element type has its own converter. Each element text is converted
-	as if the server had sent it as a column of the element type."
+	as if the server had sent it as a column of the element type. Elements are separated by
+	commas, except those of box (OID 603), the one built-in type whose text has commas and
+	whose typdelim is a semicolon."
 
-	| input elementDescription |
-	elementDescription := P3RowFieldDescription new
-		typeOid: (map mappingAt: description typeOid ifAbsent: [ self error: 'Not an array type' ]) elementOid;
-		yourself.
+	| elementOid input |
+	elementOid := (map mappingAt: description typeOid ifAbsent: [ self error: 'Not an array type' ]) elementOid.
 	input := ZnLimitedReadStream on: bytes limit: length.
 	input := ZnCharacterReadStream on: input encoding: self encoder.
 	^ P3ArrayValueParser new
 		on: input;
-		converter: [ :string | | encoded |
-			encoded := self encoder encodeString: string.
-			self convert: encoded readStream length: encoded size description: elementDescription ];
+		delimiter: (elementOid = 603 ifTrue: [ $; ] ifFalse: [ $, ]);
+		converter: [ :string | self convertText: string typeOid: elementOid ];
 		next
 ]
 
@@ -370,6 +378,17 @@ P3Converter >> convertLineSegmentFrom: bytes length: length description: descrip
 	^ P3LineSegment readFrom: (self asciiStreamFor: bytes length: length)
 ]
 
+{ #category : 'converting-special' }
+P3Converter >> convertMultirangeFrom: bytes length: length description: description [
+	"Read a multirange as an Array of P3Range, see #convertRangeFrom:length:description:"
+
+	| subtypeOid |
+	subtypeOid := self subtypeOidOf: description.
+	^ P3Range
+		readMultirangeFrom: (self characterStreamFor: bytes length: length)
+		bound: [ :text | self convertText: text typeOid: subtypeOid ]
+]
+
 { #category : 'converting-geometric' }
 P3Converter >> convertPathFrom: bytes length: length description: description [
 	^ P3Path readFrom: (self asciiStreamFor: bytes length: length)
@@ -383,6 +402,18 @@ P3Converter >> convertPointFrom: bytes length: length description: description [
 { #category : 'converting-geometric' }
 P3Converter >> convertPolygonFrom: bytes length: length description: description [
 	^ P3Polygon readFrom: (self asciiStreamFor: bytes length: length)
+]
+
+{ #category : 'converting-special' }
+P3Converter >> convertRangeFrom: bytes length: length description: description [
+	"Read a range as a P3Range. Each bound is converted as if the server had sent it as a column of
+	the subtype of the range."
+
+	| subtypeOid |
+	subtypeOid := self subtypeOidOf: description.
+	^ P3Range
+		readFrom: (self characterStreamFor: bytes length: length)
+		bound: [ :text | self convertText: text typeOid: subtypeOid ]
 ]
 
 { #category : 'converting' }
@@ -419,6 +450,19 @@ P3Converter >> convertStringFrom: bytes length: length description: description 
 { #category : 'converting' }
 P3Converter >> convertSymbolFrom: bytes length: length description: description [
 	^ (self convertStringFrom: bytes length: length description: description) asSymbol
+]
+
+{ #category : 'converting' }
+P3Converter >> convertText: aString typeOid: anOid [
+	"Read aString as if the server had sent it as a column of the type anOid. Arrays read their elements
+	and ranges their bounds this way."
+
+	| encoded |
+	encoded := self encoder encodeString: aString.
+	^ self
+		convert: encoded readStream
+		length: encoded size
+		description: (P3RowFieldDescription new typeOid: anOid; yourself)
 ]
 
 { #category : 'converting-chronology' }
@@ -702,8 +746,18 @@ P3Converter >> mapArrayOid: anArrayOid type: aTypeName elementOid: anElementOid 
 ]
 
 { #category : 'accessing' }
+P3Converter >> mapMultirangeOid: aMultirangeOid type: aTypeName subtypeOid: aSubtypeOid [
+	^ map mapMultirangeOid: aMultirangeOid type: aTypeName subtypeOid: aSubtypeOid
+]
+
+{ #category : 'accessing' }
 P3Converter >> mapOid: anOoid type: aTypename to: aBlockOrSymbol [
 	^ map mapOid: anOoid type: aTypename to: aBlockOrSymbol
+]
+
+{ #category : 'accessing' }
+P3Converter >> mapRangeOid: aRangeOid type: aTypeName subtypeOid: aSubtypeOid [
+	^ map mapRangeOid: aRangeOid type: aTypeName subtypeOid: aSubtypeOid
 ]
 
 { #category : 'converting' }
@@ -926,6 +980,11 @@ P3Converter >> sessionTimezone [
 	"The zone of the session. Signal when the server reported a name that I cannot resolve."
 
 	^ timezone ifNil: [ (P3Error unknownTimezone: unknownTimezoneName) signal ]
+]
+
+{ #category : 'private' }
+P3Converter >> subtypeOidOf: description [
+	^ (map mappingAt: description typeOid ifAbsent: [ self error: 'Not a range type' ]) subtypeOid
 ]
 
 { #category : 'input/output' }

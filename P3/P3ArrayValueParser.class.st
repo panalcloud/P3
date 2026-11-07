@@ -17,7 +17,8 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'stream',
-		'converter'
+		'converter',
+		'delimiter'
 	],
 	#category : 'P3-Support',
 	#package : 'P3',
@@ -47,6 +48,18 @@ P3ArrayValueParser >> converter: block [
 ]
 
 { #category : 'accessing' }
+P3ArrayValueParser >> delimiter [
+	^ delimiter ifNil: [ $, ]
+]
+
+{ #category : 'instance creation' }
+P3ArrayValueParser >> delimiter: aCharacter [
+	"Set the character between elements, the typdelim of the element type: a comma, except for box"
+
+	delimiter := aCharacter
+]
+
+{ #category : 'accessing' }
 P3ArrayValueParser >> next [
 	"Parse and return the next array value"
 
@@ -69,18 +82,22 @@ P3ArrayValueParser >> on: readStream [
 
 { #category : 'private-parsing' }
 P3ArrayValueParser >> parseArray [
+	| separator |
+	separator := self delimiter.
 	stream next. "Consume opening curly brace"
 	^ Array streamContents: [ :array | 
 		[ stream atEnd or: [ stream peekFor: $} ] ] whileFalse: [ 
 			array nextPut: self next.
 			self consumeWhitespace.
-			stream peekFor: $, ] ]
+			stream peekFor: separator ] ]
 ]
 
 { #category : 'private-parsing' }
 P3ArrayValueParser >> parseElement [
+	| separator |
+	separator := self delimiter.
 	^ String streamContents: [ :string | 
-		[ stream atEnd or: [ ',}' includes: stream peek ] ] whileFalse: [ 
+		[ stream atEnd or: [ stream peek = separator or: [ stream peek = $} ] ] ] whileFalse: [ 
 			string nextPut: stream next ] ]
 ]
 

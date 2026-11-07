@@ -31,13 +31,15 @@ P3TypeMapTest >> testDeprecatedConverterTypeMapKeepsItsShape [
 
 { #category : 'tests' }
 P3TypeMapTest >> testDescriptionsAnswerTheTypeNameOfTheMap [
+	"16384 is the first OID of a type created in a database, so the standard map has none for it."
+
 	| row parameter |
-	row := P3RowFieldDescription new typeOid: 869; yourself.
+	row := P3RowFieldDescription new typeOid: 16384; yourself.
 	parameter := P3ParameterDescription new typeOid: 23; yourself.
-	self assert: row typeName identicalTo: #oid869.
+	self assert: row typeName identicalTo: #oid16384.
 	self assert: parameter typeName identicalTo: #int4.
-	parameter typeOid: 869.
-	self assert: parameter typeName identicalTo: #oid869
+	parameter typeOid: 16384.
+	self assert: parameter typeName identicalTo: #oid16384
 ]
 
 { #category : 'tests' }
@@ -125,14 +127,14 @@ P3TypeMapTest >> testSupportedTypesIncludeTheExtensionAndTheStandard [
 { #category : 'tests' }
 P3TypeMapTest >> testTypeNameAnswersASymbolForKnownAndUnknownOids [
 	self assert: (P3TypeMap standard typeNameAt: 23) identicalTo: #int4.
-	self assert: (P3TypeMap standard typeNameAt: 869) identicalTo: #oid869.
-	self assert: (P3TypeMap standard typeNameAt: 869) identicalTo: #oid869.
+	self assert: (P3TypeMap standard typeNameAt: 16384) identicalTo: #oid16384.
+	self assert: (P3TypeMap standard typeNameAt: 16384) identicalTo: #oid16384.
 	self assert: (P3TypeMap standard extension typeNameAt: 4294967295) identicalTo: #oid4294967295
 ]
 
 { #category : 'tests' }
 P3TypeMapTest >> testUnknownNamesHaveTheDigitsOfTheOid [
-	#( 0 7 10 99 100 869 1000000 4294967295 ) do: [ :oid |
+	#( 0 7 10 99 100 16384 1000000 4294967295 ) do: [ :oid |
 		self
 			assert: (P3TypeMap standard typeNameAt: oid + 1000000000)
 			identicalTo: ('oid' , (oid + 1000000000) printString) asSymbol.
@@ -143,6 +145,6 @@ P3TypeMapTest >> testUnknownNamesHaveTheDigitsOfTheOid [
 
 { #category : 'tests' }
 P3TypeMapTest >> testUnknownOidAnswersTheIfAbsentValue [
-	self assert: (P3TypeMap standard mappingAt: 869 ifAbsent: [ #none ]) equals: #none.
-	self assert: (P3TypeMap standard nameAt: 869 ifAbsent: [ 869 ]) equals: 869
+	self assert: (P3TypeMap standard mappingAt: 16384 ifAbsent: [ #none ]) equals: #none.
+	self assert: (P3TypeMap standard nameAt: 16384 ifAbsent: [ 16384 ]) equals: 16384
 ]

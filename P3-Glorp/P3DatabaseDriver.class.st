@@ -33,6 +33,17 @@ P3DatabaseDriver >> basicExecuteSQLString: aString [
 	^ (result hasData ifTrue: [ result data ] ifFalse: [ #() ]) readStream
 ]
 
+{ #category : 'executing' }
+P3DatabaseDriver >> basicExecuteSQLString: aString binding: aBindingArray [
+	| result statement |
+	statement := connection prepare: aString.
+	^ [
+	  result := statement query: aBindingArray.
+	  rowCount := result totalRowCount.
+	  (result hasData ifTrue: [ result data ] ifFalse: [ #() ]) readStream ]
+		  ensure: [ statement close ]
+]
+
 { #category : 'transactions' }
 P3DatabaseDriver >> beginTransaction [
 	connection execute: 'BEGIN TRANSACTION'

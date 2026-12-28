@@ -19,7 +19,9 @@ Class {
 	#name : 'P3DatabaseDriver',
 	#superclass : 'DatabaseDriver',
 	#instVars : [
-		'rowCount'
+		'rowCount',
+		'preparedStatements',
+		'preparedStatementCacheLock'
 	],
 	#category : 'P3-Glorp',
 	#package : 'P3-Glorp'
@@ -35,13 +37,23 @@ P3DatabaseDriver >> basicExecuteSQLString: aString [
 
 { #category : 'executing' }
 P3DatabaseDriver >> basicExecuteSQLString: aString binding: aBindingArray [
+
 	| result statement |
-	statement := connection prepare: aString.
-	^ [
-	  result := statement query: aBindingArray.
-	  rowCount := result totalRowCount.
-	  (result hasData ifTrue: [ result data ] ifFalse: [ #() ]) readStream ]
-		  ensure: [ statement close ]
+	aBindingArray isEmpty ifTrue: [ ^ self basicExecuteSQLString: aString ].
+	statement := self preparedStatementFor: aString.
+	result := [ statement query: aBindingArray ]
+		on: P3Error
+		do: [ :error |
+			((error code = '0A000') and: [ error message includesSubstring: 'cached plan must not change result type' ])
+				ifFalse: [ error pass ].
+			self discardPreparedStatement: statement for: aString.
+			connection transactionStatus = $I
+				ifTrue: [
+					statement := self preparedStatementFor: aString.
+					statement query: aBindingArray ]
+				ifFalse: [ error pass ] ].
+	rowCount := result totalRowCount.
+	^ (result hasData ifTrue: [ result data ] ifFalse: [ #() ]) readStream
 ]
 
 { #category : 'transactions' }
@@ -88,6 +100,32 @@ P3DatabaseDriver >> connectionClass [
 	^ P3Client
 ]
 
+{ #category : 'private' }
+P3DatabaseDriver >> discardPreparedStatement: aStatement for: anSQLString [
+
+	self ensurePreparedStatementCache.
+	preparedStatementCacheLock critical: [
+		(preparedStatements at: anSQLString ifAbsent: [ nil ]) == aStatement
+			ifTrue: [
+				preparedStatements removeKey: anSQLString.
+				aStatement close ]]
+]
+
+{ #category : 'private' }
+P3DatabaseDriver >> ensurePreparedStatementCache [
+
+	preparedStatements ifNil: [ preparedStatements := OrderedDictionary new ].
+	preparedStatementCacheLock ifNil: [ preparedStatementCacheLock := Semaphore forMutualExclusion ]
+]
+
+{ #category : 'initialization' }
+P3DatabaseDriver >> initialize [
+
+	super initialize.
+	preparedStatements := OrderedDictionary new.
+	preparedStatementCacheLock := Semaphore forMutualExclusion
+]
+
 { #category : 'testing' }
 P3DatabaseDriver >> isConnected [
 	^ connection notNil and: [ connection isConnected ]
@@ -95,9 +133,34 @@ P3DatabaseDriver >> isConnected [
 
 { #category : 'login' }
 P3DatabaseDriver >> logout [
-	connection ifNotNil: [ 
+
+	connection ifNotNil: [
 		connection close.
-		connection := nil ]
+		connection := nil ].
+	self ensurePreparedStatementCache.
+	preparedStatementCacheLock critical: [ preparedStatements removeAll ]
+]
+
+{ #category : 'private' }
+P3DatabaseDriver >> preparedStatementFor: anSQLString [
+
+	self ensurePreparedStatementCache.
+	^ preparedStatementCacheLock critical: [
+		| statement oldestSQL evicted |
+		statement := preparedStatements removeKey: anSQLString ifAbsent: [ nil ].
+		statement ifNil: [ statement := connection prepare: anSQLString ].
+		preparedStatements at: anSQLString put: statement.
+		preparedStatements size > self preparedStatementLimit ifTrue: [
+			oldestSQL := preparedStatements keys first.
+			evicted := preparedStatements removeKey: oldestSQL.
+			evicted close ].
+		statement]
+]
+
+{ #category : 'accessing' }
+P3DatabaseDriver >> preparedStatementLimit [
+
+	^ 256
 ]
 
 { #category : 'transactions' }

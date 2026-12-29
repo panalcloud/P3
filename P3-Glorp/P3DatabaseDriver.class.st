@@ -38,10 +38,11 @@ P3DatabaseDriver >> basicExecuteSQLString: aString [
 { #category : 'executing' }
 P3DatabaseDriver >> basicExecuteSQLString: aString binding: aBindingArray [
 
-	| result statement |
+	| result statement bindings |
 	aBindingArray isEmpty ifTrue: [ ^ self basicExecuteSQLString: aString ].
 	statement := self preparedStatementFor: aString.
-	result := [ statement query: aBindingArray ]
+	bindings := self bindings: aBindingArray for: statement.
+	result := [ statement query: bindings ]
 		on: P3Error
 		do: [ :error |
 			((error code = '0A000') and: [ error message includesSubstring: 'cached plan must not change result type' ])
@@ -50,7 +51,8 @@ P3DatabaseDriver >> basicExecuteSQLString: aString binding: aBindingArray [
 			connection transactionStatus = $I
 				ifTrue: [
 					statement := self preparedStatementFor: aString.
-					statement query: aBindingArray ]
+					bindings := self bindings: aBindingArray for: statement.
+					statement query: bindings ]
 				ifFalse: [ error pass ] ].
 	rowCount := result totalRowCount.
 	^ (result hasData ifTrue: [ result data ] ifFalse: [ #() ]) readStream
@@ -59,6 +61,20 @@ P3DatabaseDriver >> basicExecuteSQLString: aString binding: aBindingArray [
 { #category : 'transactions' }
 P3DatabaseDriver >> beginTransaction [
 	connection execute: 'BEGIN TRANSACTION'
+]
+
+{ #category : 'private' }
+P3DatabaseDriver >> bindings: aBindingArray for: aStatement [
+
+	^ Array streamContents: [ :bindings |
+		1 to: aBindingArray size do: [ :index |
+			| value description |
+			value := aBindingArray at: index.
+			description := aStatement paramDescriptions at: index.
+			(description typeOid = 17 and: [ value isString ]) ifTrue: [
+				value := ByteArray new: value size streamContents: [ :bytes |
+					value do: [ :character | bytes nextPut: character codePoint ] ] ].
+			bindings nextPut: value ] ]
 ]
 
 { #category : 'transactions' }
